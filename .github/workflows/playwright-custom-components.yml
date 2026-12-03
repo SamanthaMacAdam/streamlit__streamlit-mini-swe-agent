@@ -1,0 +1,80 @@
+name: Playwright E2E Tests - Custom Components
+
+on:
+  push:
+    branches:
+      - "develop"
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths-ignore:
+      # Don't run CI if changes are only in documentation/spec folders:
+      - "specs/**"
+      - "wiki/**"
+
+  # Allows workflow to be called from other workflows
+  workflow_call:
+    inputs:
+      ref:
+        required: true
+        type: string
+
+# Avoid duplicate workflows on same branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-playwright-custom-component
+  cancel-in-progress: true
+
+jobs:
+  playwright-e2e-tests-custom-components:
+    name: Custom-Components Multi-Browser Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Streamlit code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          submodules: recursive
+
+      - name: Determine short commit SHA
+        if: always()
+        env:
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: echo "SHORT_SHA=${COMMIT_SHA:0:6}" >> "$GITHUB_ENV"
+
+      - name: Read build information
+        uses: ./.github/actions/build_info
+
+      - name: Initialize virtual environment
+        uses: ./.github/actions/make_init
+        with:
+          python_version: ${{ env.PYTHON_MAX_VERSION }}
+
+      - name: Install Playwright browsers
+        uses: ./.github/actions/playwright_install
+
+      - name: Build frontend
+        run: make frontend-fast
+
+      - name: Install custom components test dependencies
+        run: uv pip install -r e2e_playwright/custom_components/components-e2e-requirements.txt
+
+      - name: Clean up old test results
+        run: rm -rf e2e_playwright/test-results
+
+      - name: Run custom components tests
+        working-directory: e2e_playwright
+        run: |
+          uv run pytest custom_components \
+            --browser chromium \
+            --browser firefox \
+            --browser webkit \
+            --numprocesses auto \
+            --reruns 2 \
+            --tracing retain-on-failure
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: playwright_test_results_${{ env.SHORT_SHA }}
+          path: e2e_playwright/test-results/
+          if-no-files-found: ignore

@@ -1,0 +1,50 @@
+name: CLI Regression
+
+on:
+  push:
+    branches:
+      - "develop"
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+# Avoid duplicate workflows on same branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cli-regression:
+    name: Build and CLI Regression Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Streamlit code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+
+      - name: Read build information
+        uses: ./.github/actions/build_info
+
+      - name: Initialize virtual environment
+        uses: ./.github/actions/make_init
+        with:
+          python_version: ${{ env.PYTHON_MAX_VERSION }}
+
+      - name: Fix Linux system-package mirrors
+        uses: ./.github/actions/apt_mirror_fix
+
+      - name: Install packaging system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential
+
+      - name: Build package
+        run: make package
+
+      - name: Install package in production mode
+        run: uv pip install --upgrade lib/dist/*.whl
+
+      - name: Run CLI regression tests
+        env:
+          SKIP_VERSION_CHECK: "true"
+        run: uv run --no-sync pytest scripts/cli_regression_tests.py

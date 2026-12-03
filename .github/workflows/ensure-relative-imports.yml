@@ -1,0 +1,46 @@
+name: Ensure Relative Imports in Frontend
+
+on:
+  push:
+    branches:
+      - "develop"
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+  # Allows workflow to be called from other workflows
+  workflow_call:
+    inputs:
+      ref:
+        required: true
+        type: string
+
+# Avoid duplicate workflows on same branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-ensure-relative-imports
+  cancel-in-progress: true
+
+jobs:
+  ensure-relative-imports:
+    name: Build and Check Relative Imports
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Streamlit code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          submodules: recursive
+
+      - name: Read build information
+        uses: ./.github/actions/build_info
+
+      - name: Initialize virtual environment
+        uses: ./.github/actions/make_init
+        with:
+          python_version: ${{ env.PYTHON_MAX_VERSION }}
+
+      - name: Build @streamlit/lib
+        working-directory: frontend
+        run: yarn workspace @streamlit/lib build
+
+      - name: Check relative imports
+        run: ./scripts/ensure_relative_imports.sh
