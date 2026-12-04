@@ -63,7 +63,7 @@ dependencies = [
   "numpy>=1.23,<3",
   # The "packaging" package isn't version-capped because they use calendar-based
   # versioning, i.e. "major" version increase != breaking changes
-  "packaging>=20",
+  "packaging>=26.4",
   # Pandas <1.4 has a bug related to deleting columns in a DataFrame changing
   # the index dtype. Pandas 3.x requires Python >= 3.11.
   "pandas>=1.4.0,<4",
